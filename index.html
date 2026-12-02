@@ -34,8 +34,10 @@ details.card[open] summary{border-bottom:1px solid var(--bd)}
 .tabs{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
 .tabs button.on{background:var(--ac2);border-color:var(--ac);color:var(--ac)}
 /* Lista de BINs: cada fila es un botón, un clic abre la ficha */
-.item{display:grid;grid-template-columns:auto 1fr auto;gap:4px 12px;width:100%;text-align:left;margin-bottom:8px;padding:10px 14px}
+.item{display:grid;grid-template-columns:auto 1fr auto;gap:4px 12px;width:100%;text-align:left;margin-bottom:8px;padding:10px 14px;align-items:center}
+.item.sel{grid-template-columns:auto auto 1fr auto}
 .item b{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:1.05rem}
+.selchk{width:18px;height:18px;accent-color:var(--ac);cursor:pointer}
 .tag{display:inline-block;background:var(--ac2);color:var(--ac);border-radius:999px;padding:1px 10px;font-size:.8rem;margin-right:4px}
 /* Ficha en ventana */
 dialog{border:none;border-radius:16px;max-width:620px;width:94vw;padding:0;background:var(--card);color:var(--tx)}
@@ -117,6 +119,7 @@ let datos=[];            // todos los registros cargados
 let mapa=new Map();      // bin -> registro (búsqueda instantánea por número)
 let pestana="cat", resultados=[], mostrados=0;
 let filtros={pais:"",marca:"",tipo:"",nivel:"",banco:""};  // filtros de la búsqueda avanzada
+let seleccionados=new Set();  // BINs marcados con casilla en Favoritos/Consultados, para exportar a .txt
 const POR_PAGINA=50;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -316,6 +319,20 @@ function listaHTML(lista,vacio){
   if(!lista.length) return `<p class="mut">${vacio}</p>`;
   return lista.map(filaBin).join("");
 }
+// Fila con casilla de selección, usada en Favoritos y Consultados para elegir qué exportar.
+function filaBinSel(r){
+  return `<div class="item sel" data-bin="${esc(r.bin)}">
+    <input type="checkbox" class="selchk" data-bin="${esc(r.bin)}" ${seleccionados.has(r.bin)?"checked":""} aria-label="Seleccionar BIN ${esc(r.bin)}">
+    <b>${esc(r.bin)}</b><span>${esc(r.issuer||"Emisor no indicado")}<br>
+    <span class="tag">${esc(r.scheme||"?")}</span><span class="tag">${esc(r.type||"?")}</span>${r.level?`<span class="tag">${esc(r.level)}</span>`:""}</span>
+    <span>${bandera(r.country_code)} ${esc(r.country_code||"")}${esFav(r.bin)?" ⭐":""}</span></div>`;
+}
+function listaHTMLSel(lista,vacio){
+  if(!lista.length) return `<p class="mut">${vacio}</p>`;
+  return lista.map(filaBinSel).join("");
+}
+// .txt con solo los números de BIN, uno por línea (sin ningún otro dato).
+function aTXT(lista){ return lista.map(r=>r.bin).join("\r\n"); }
 function pintar(){
   const v=$("vista");
   if(pestana==="cat"){
@@ -329,16 +346,47 @@ function pintar(){
     if($("ext")) $("ext").onclick=()=>consultaExterna($("q").value.replace(/[\s-]/g,"").slice(0,8));
   }else if(pestana==="fav"||pestana==="his"){
     const lista=pestana==="fav"?favoritos:historial;
-    v.innerHTML=`<div class="row" style="margin-bottom:10px"><button id="expJ">⬇️ Exportar JSON</button><button id="expC">⬇️ Exportar CSV</button><button id="borrar">🗑️ Vaciar</button></div>`+
-      listaHTML(lista,pestana==="fav"?"Aún no tienes favoritos. Abre una ficha y pulsa ⭐.":"Los BINs que consultes se guardan aquí automáticamente.");
+    const nombreArchivo=pestana==="fav"?"favoritos":"consultados";
+    const todosMarcados=lista.length>0&&lista.every(r=>seleccionados.has(r.bin));
+    v.innerHTML=`
+      <div class="row" style="margin-bottom:10px">
+        <button id="expJ">⬇️ Exportar JSON (completo)</button>
+        <button id="expC">⬇️ Exportar CSV (completo)</button>
+        <button id="borrar">🗑️ Vaciar</button>
+      </div>
+      <div class="row" style="margin-bottom:10px">
+        <label class="row" style="gap:6px;flex:1"><input type="checkbox" id="selTodo" ${todosMarcados?"checked":""}> Seleccionar todos <span class="mut">(<span id="selCont">${seleccionados.size}</span> de ${lista.length})</span></label>
+        <button id="guardarSelTxt" class="pri">📄 Guardar seleccionados (.txt)</button>
+        <button id="guardarTodoTxt">📄 Guardar todos los BIN (.txt)</button>
+      </div>
+      <p class="mut" style="margin-top:0">El .txt contiene solo los números de BIN, uno debajo del otro.</p>
+    `+listaHTMLSel(lista,pestana==="fav"?"Aún no tienes favoritos. Abre una ficha y pulsa ⭐.":"Los BINs que consultes se guardan aquí automáticamente.");
     $("expJ").onclick=()=>descargar(JSON.stringify(lista,null,2),"bins_guardados.json","application/json");
     $("expC").onclick=()=>descargar(aCSV(lista),"bins_guardados.csv","text/csv");
-    $("borrar").onclick=()=>{if(confirm("¿Vaciar esta lista?")){ if(pestana==="fav"){favoritos=[];guardarLS("bins_fav",[])}else{historial=[];guardarLS("bins_his",[])} pintar()}};
+    $("borrar").onclick=()=>{if(confirm("¿Vaciar esta lista?")){ if(pestana==="fav"){favoritos=[];guardarLS("bins_fav",[])}else{historial=[];guardarLS("bins_his",[])} seleccionados.clear(); pintar()}};
+    $("selTodo").onchange=e=>{ if(e.target.checked) lista.forEach(r=>seleccionados.add(r.bin)); else lista.forEach(r=>seleccionados.delete(r.bin)); pintar() };
+    $("guardarSelTxt").onclick=()=>{
+      const sel=lista.filter(r=>seleccionados.has(r.bin));
+      if(!sel.length){ alert("Primero marca al menos un BIN con su casilla."); return }
+      descargar(aTXT(sel),`bins_${nombreArchivo}_seleccionados.txt`,"text/plain");
+    };
+    $("guardarTodoTxt").onclick=()=>descargar(aTXT(lista),`bins_${nombreArchivo}.txt`,"text/plain");
   }else{ vistaLuhn() }
 }
-$("vista").addEventListener("click",e=>{const b=e.target.closest(".item");if(b) abrirFicha(b.dataset.bin)});
+$("vista").addEventListener("change",e=>{
+  if(!e.target.classList.contains("selchk")) return;
+  const bin=e.target.dataset.bin;
+  if(e.target.checked) seleccionados.add(bin); else seleccionados.delete(bin);
+  if($("selCont")) $("selCont").textContent=seleccionados.size;
+  const t=$("selTodo"), lista=pestana==="fav"?favoritos:historial;
+  if(t) t.checked=lista.length>0&&lista.every(r=>seleccionados.has(r.bin));
+});
+$("vista").addEventListener("click",e=>{
+  if(e.target.classList.contains("selchk")) return;  // la casilla se gestiona con su propio evento, no abre la ficha
+  const b=e.target.closest(".item");if(b) abrirFicha(b.dataset.bin)
+});
 document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>cambiarTab(b.dataset.t));
-function cambiarTab(t){pestana=t;document.querySelectorAll(".tabs button").forEach(b=>b.classList.toggle("on",b.dataset.t===t));if(t==="cat")mostrados=0;pintar()}
+function cambiarTab(t){pestana=t;document.querySelectorAll(".tabs button").forEach(b=>b.classList.toggle("on",b.dataset.t===t));if(t==="cat")mostrados=0;seleccionados.clear();pintar()}
 
 /* ======================================================================
    7) FICHA DETALLADA
