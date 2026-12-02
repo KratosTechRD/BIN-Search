@@ -19,8 +19,17 @@ button,.btn{font:inherit;cursor:pointer;border:1px solid var(--bd);background:va
 button:hover,.btn:hover{border-color:var(--ac)}
 button.pri{background:var(--ac);border-color:var(--ac);color:#fff}
 input[type=search],input[type=text]{width:100%;font:inherit;padding:12px 14px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx)}
-input:focus,button:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+select{font:inherit;padding:10px 12px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx);flex:1;min-width:150px}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+details.card{padding:0}
+details.card summary{list-style:none;cursor:pointer;padding:16px;font-weight:600;display:flex;align-items:center;gap:8px}
+details.card summary::-webkit-details-marker{display:none}
+details.card summary::after{content:"▸";margin-left:auto;color:var(--mut)}
+details.card[open] summary::after{content:"▾"}
+details.card[open] summary{border-bottom:1px solid var(--bd)}
+.filtros{padding:16px}
+.filtros .row+.row{margin-top:10px}
 .mut{color:var(--mut);font-size:.9rem}
 .tabs{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
 .tabs button.on{background:var(--ac2);border-color:var(--ac);color:var(--ac)}
@@ -66,6 +75,23 @@ a{color:var(--ac)}
     <p class="mut" id="ayudaBusqueda" style="margin-bottom:0">Puedes pegar el número completo de una tarjeta: se usan solo sus primeros 8 o 6 dígitos para buscar.</p>
   </section>
 
+  <!-- Búsqueda avanzada: filtros combinables por país, marca, tipo, categoría y banco -->
+  <details class="card" id="avanzada">
+    <summary>🔧 Búsqueda avanzada <span class="mut" id="contadorFiltros"></span></summary>
+    <div class="filtros">
+      <div class="row">
+        <select id="fPais"><option value="">Todos los países</option></select>
+        <select id="fMarca"><option value="">Todas las marcas</option></select>
+        <select id="fTipo"><option value="">Débito o crédito</option></select>
+        <select id="fNivel"><option value="">Todas las categorías</option></select>
+      </div>
+      <div class="row">
+        <input type="text" id="fBanco" placeholder="Nombre del banco emisor…" style="flex:2;min-width:220px">
+        <button id="limpiarFiltros">✖ Limpiar filtros</button>
+      </div>
+    </div>
+  </details>
+
   <div class="tabs">
     <button data-t="cat" class="on">📚 Catálogo / resultados</button>
     <button data-t="fav">⭐ Favoritos</button>
@@ -90,6 +116,7 @@ const CAMPOS=["bin","bin_length","scheme","type","level","issuer","country","cou
 let datos=[];            // todos los registros cargados
 let mapa=new Map();      // bin -> registro (búsqueda instantánea por número)
 let pestana="cat", resultados=[], mostrados=0;
+let filtros={pais:"",marca:"",tipo:"",nivel:"",banco:""};  // filtros de la búsqueda avanzada
 const POR_PAGINA=50;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -136,6 +163,7 @@ function establecerDatos(lista,origen){
   datos=lista.filter(r=>r&&r.bin).map(r=>{r.bin=String(r.bin);return r});
   mapa=new Map(datos.map(r=>[r.bin,r]));
   $("estado").textContent=datos.length.toLocaleString("es")+" BINs · "+origen;
+  llenarFiltros();
   buscar();
 }
 /* ----- Base de datos del navegador (IndexedDB): guarda el archivo grande de forma permanente ----- */
@@ -185,26 +213,79 @@ async function autocarga(){
 }
 
 /* ======================================================================
-   4) BÚSQUEDA
+   4) BÚSQUEDA (texto libre + filtros avanzados combinados)
    ====================================================================== */
+// Aplica los filtros del panel "Búsqueda avanzada" sobre una lista ya dada.
+function aplicarFiltros(lista){
+  const banco=filtros.banco.toLowerCase();
+  return lista.filter(r=>
+    (!filtros.pais  || r.country_code===filtros.pais) &&
+    (!filtros.marca || (r.scheme||"").toUpperCase()===filtros.marca) &&
+    (!filtros.tipo  || (r.type||"").toUpperCase()===filtros.tipo) &&
+    (!filtros.nivel || (r.level||"")===filtros.nivel) &&
+    (!banco || (r.issuer||"").toLowerCase().includes(banco))
+  );
+}
 function buscar(){
   const q=$("q").value.trim(), solo=q.replace(/[\s-]/g,"");
-  if(!q){resultados=datos}
+  let base;
+  if(!q){base=datos}
   else if(/^\d+$/.test(solo)){
     const num=solo.slice(0,8);
     const exacto=mapa.get(num)||mapa.get(num.slice(0,6));
-    resultados=(num.length>=6&&exacto)?[exacto]:datos.filter(r=>r.bin.startsWith(num));
+    base=(num.length>=6&&exacto)?[exacto]:datos.filter(r=>r.bin.startsWith(num));
   }else{
     const palabras=q.toLowerCase().split(/\s+/);
-    resultados=datos.filter(r=>{
+    base=datos.filter(r=>{
       const h=(r.issuer+" "+r.scheme+" "+r.type+" "+r.level+" "+r.country+" "+r.country_code+" "+(r.prepaid?"prepago prepaid":"")).toLowerCase()
         .replace("debit","debit débito").replace("credit","credit crédito");
       return palabras.every(p=>h.includes(p));
     });
   }
+  resultados=aplicarFiltros(base);
   mostrados=0; if(pestana!=="cat") cambiarTab("cat"); else pintar();
 }
 let tmr; $("q").addEventListener("input",()=>{clearTimeout(tmr);tmr=setTimeout(buscar,250)});
+
+// Llena los <select> de país, marca, tipo y categoría con los valores que de verdad
+// existen en los datos cargados (así nunca aparece una opción vacía de resultados).
+function llenarFiltros(){
+  const paises=new Map(), marcas=new Set(), tipos=new Set(), niveles=new Set();
+  datos.forEach(r=>{
+    if(r.country_code) paises.set(r.country_code, r.country||r.country_code);
+    if(r.scheme) marcas.add(r.scheme.toUpperCase());
+    if(r.type) tipos.add(r.type.toUpperCase());
+    if(r.level) niveles.add(r.level);
+  });
+  const rellenar=(sel,todas,entradas)=>{
+    const actual=sel.value;
+    sel.innerHTML=`<option value="">${todas}</option>`+entradas.map(([v,t])=>`<option value="${esc(v)}">${esc(t)}</option>`).join("");
+    sel.value=[...sel.options].some(o=>o.value===actual)?actual:"";
+  };
+  const NOMBRES_TIPO={DEBIT:"Débito",CREDIT:"Crédito",CHARGE:"De cargo"};
+  rellenar($("fPais"),"Todos los países",[...paises.entries()].sort((a,b)=>a[1].localeCompare(b[1],"es")).map(([c,n])=>[c,`${bandera(c)} ${n}`]));
+  rellenar($("fMarca"),"Todas las marcas",[...marcas].sort().map(m=>[m,MARCAS[m]||m]));
+  rellenar($("fTipo"),"Débito o crédito",[...tipos].sort().map(t=>[t,NOMBRES_TIPO[t]||t]));
+  rellenar($("fNivel"),"Todas las categorías",[...niveles].sort().map(l=>[l,l]));
+}
+function actualizarContadorFiltros(){
+  const n=Object.values(filtros).filter(Boolean).length;
+  $("contadorFiltros").textContent=n?`· ${n} activo(s)`:"";
+}
+["fPais","fMarca","fTipo","fNivel"].forEach(id=>{
+  const clave={fPais:"pais",fMarca:"marca",fTipo:"tipo",fNivel:"nivel"}[id];
+  $(id).addEventListener("change",()=>{filtros[clave]=$(id).value;actualizarContadorFiltros();buscar()});
+});
+let tmrBanco; $("fBanco").addEventListener("input",()=>{
+  clearTimeout(tmrBanco);
+  tmrBanco=setTimeout(()=>{filtros.banco=$("fBanco").value.trim();actualizarContadorFiltros();buscar()},250);
+});
+$("limpiarFiltros").onclick=()=>{
+  filtros={pais:"",marca:"",tipo:"",nivel:"",banco:""};
+  ["fPais","fMarca","fTipo","fNivel"].forEach(id=>$(id).value="");
+  $("fBanco").value="";
+  actualizarContadorFiltros(); buscar();
+};
 
 /* ======================================================================
    5) TEXTOS EN LENGUAJE CLARO
