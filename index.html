@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Consulta de BIN</title>
+<style>
+/* ===== Colores: modo claro por defecto, oscuro automático o con el botón ===== */
+:root{--bg:#f5f6f8;--card:#fff;--tx:#1b1f27;--mut:#667085;--bd:#e1e4ea;--ac:#2f5bea;--ac2:#e8eeff;--ok:#12805c;--bad:#c0392b}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12151b;--card:#1b2029;--tx:#e8ebf1;--mut:#97a1b3;--bd:#2c3340;--ac:#7c9cff;--ac2:#232c47;--ok:#4cc79b;--bad:#ff7b6b}}
+:root[data-theme="dark"]{--bg:#12151b;--card:#1b2029;--tx:#e8ebf1;--mut:#97a1b3;--bd:#2c3340;--ac:#7c9cff;--ac2:#232c47;--ok:#4cc79b;--bad:#ff7b6b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{display:flex;align-items:center;gap:12px;padding:14px 20px;border-bottom:1px solid var(--bd);background:var(--card);flex-wrap:wrap}
+header h1{font-size:1.15rem;margin:0;flex:1}
+main{max-width:980px;margin:0 auto;padding:18px 16px 60px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:16px;margin-bottom:16px}
+button,.btn{font:inherit;cursor:pointer;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:10px;padding:8px 14px}
+button:hover,.btn:hover{border-color:var(--ac)}
+button.pri{background:var(--ac);border-color:var(--ac);color:#fff}
+input[type=search],input[type=text]{width:100%;font:inherit;padding:12px 14px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx)}
+input:focus,button:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.mut{color:var(--mut);font-size:.9rem}
+.tabs{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.tabs button.on{background:var(--ac2);border-color:var(--ac);color:var(--ac)}
+/* Lista de BINs: cada fila es un botón, un clic abre la ficha */
+.item{display:grid;grid-template-columns:auto 1fr auto;gap:4px 12px;width:100%;text-align:left;margin-bottom:8px;padding:10px 14px}
+.item b{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:1.05rem}
+.tag{display:inline-block;background:var(--ac2);color:var(--ac);border-radius:999px;padding:1px 10px;font-size:.8rem;margin-right:4px}
+/* Ficha en ventana */
+dialog{border:none;border-radius:16px;max-width:620px;width:94vw;padding:0;background:var(--card);color:var(--tx)}
+dialog::backdrop{background:rgba(0,0,0,.5)}
+.ficha{padding:20px}
+.ficha h2{margin:0 0 4px;font-family:ui-monospace,Menlo,Consolas,monospace}
+dl{display:grid;grid-template-columns:140px 1fr;gap:6px 12px;margin:14px 0}
+dt{color:var(--mut)} dd{margin:0;word-break:break-word}
+.resumen{background:var(--ac2);border-radius:10px;padding:12px 14px;margin:12px 0}
+.res-ok{color:var(--ok);font-weight:600}.res-bad{color:var(--bad);font-weight:600}
+a{color:var(--ac)}
+@media(max-width:520px){dl{grid-template-columns:1fr}dt{margin-top:6px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>🔎 Consulta de BIN</h1>
+  <span class="mut" id="estado">Cargando…</span>
+  <button id="tema" title="Cambiar modo claro/oscuro">🌓</button>
+</header>
+
+<main>
+  <!-- Cargar datos propios -->
+  <section class="card">
+    <div class="row">
+      <label class="btn pri">📂 Cargar .csv o .json
+        <input type="file" id="archivo" accept=".csv,.json" hidden>
+      </label>
+      <button id="olvidar" hidden>🗑️ Olvidar datos guardados</button>
+      <span class="mut">Usa <b>bins_unificados.csv</b> o <b>.json</b> generado por <code>unir_bins.py</code>. Todo se procesa en tu equipo.</span>
+    </div>
+  </section>
+
+  <!-- Buscador -->
+  <section class="card">
+    <input type="search" id="q" placeholder="Número de BIN (6 u 8 dígitos), banco, marca, tipo o país… ej.: 400193, visa, banco popular, Spain">
+    <p class="mut" id="ayudaBusqueda" style="margin-bottom:0">Puedes pegar el número completo de una tarjeta: se usan solo sus primeros 8 o 6 dígitos para buscar.</p>
+  </section>
+
+  <div class="tabs">
+    <button data-t="cat" class="on">📚 Catálogo / resultados</button>
+    <button data-t="fav">⭐ Favoritos</button>
+    <button data-t="his">🕘 Consultados</button>
+    <button data-t="luhn">✅ Probar número (Luhn)</button>
+  </div>
+
+  <section id="vista"></section>
+</main>
+
+<dialog id="dlg"><div class="ficha" id="ficha"></div></dialog>
+
+<script>
+"use strict";
+/* ======================================================================
+   1) DATOS Y ESTADO
+   ====================================================================== */
+// Pequeña muestra (tomada de bins.csv) para que la página funcione al abrirla.
+const MUESTRA=[{"bin":"400193","bin_length":"6","scheme":"VISA","type":"CREDIT","level":"CLASSIC","issuer":"BANCO MULTIPLE CARIBE INTERNACIONAL, S.A.","country":"Dominican Republic","country_code":"DO","country_code3":"DOM","updated_at":"2026-10-26","sources":"bins.csv"},{"bin":"222635","bin_length":"6","scheme":"MASTERCARD","type":"DEBIT","level":"PREPAID RELOADABLE","issuer":"PATHWARD, NATIONAL ASSOCIATION","country":"United States","country_code":"US","country_code3":"USA","prepaid":"True","updated_at":"2026-10-26","sources":"bins.csv"},{"bin":"340000","bin_length":"6","scheme":"AMEX","type":"CREDIT","issuer":"AMERICAN EXPRESS","country":"United States","country_code":"US","country_code3":"USA","updated_at":"2026-10-26","sources":"bins.csv"},{"bin":"400293","bin_length":"6","scheme":"VISA","type":"CREDIT","level":"PLATINUM","issuer":"BANKINTER, S.A.","country":"Spain","country_code":"ES","country_code3":"ESP","updated_at":"2026-10-26","sources":"bins.csv"},{"bin":"300000","bin_length":"6","scheme":"DISCOVER","type":"CREDIT","level":"BUSINESS CARD","issuer":"DINERS CLUB INTERNATIONAL","country":"United States","country_code":"US","country_code3":"USA","updated_at":"2026-10-26","sources":"bins.csv"}];
+
+const CAMPOS=["bin","bin_length","scheme","type","level","issuer","country","country_code","country_code3","prepaid","issuer_phone","issuer_url","bank_phone","bank_url","latitude","longitude","updated_at","sources"];
+let datos=[];            // todos los registros cargados
+let mapa=new Map();      // bin -> registro (búsqueda instantánea por número)
+let pestana="cat", resultados=[], mostrados=0;
+const POR_PAGINA=50;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+/* ======================================================================
+   2) ALMACENAMIENTO LOCAL (localStorage) — siempre dentro de try/catch
+   ====================================================================== */
+function leerLS(k){try{return JSON.parse(localStorage.getItem(k)||"[]")}catch(e){return []}}
+function guardarLS(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){console.warn("No se pudo guardar",e)}}
+let favoritos=leerLS("bins_fav"), historial=leerLS("bins_his");
+const esFav=b=>favoritos.some(r=>r.bin===b);
+function alternarFav(r){
+  favoritos=esFav(r.bin)?favoritos.filter(x=>x.bin!==r.bin):[r,...favoritos];
+  guardarLS("bins_fav",favoritos);
+}
+function registrarConsulta(r){            // guarda automáticamente cada BIN que abres
+  historial=[r,...historial.filter(x=>x.bin!==r.bin)].slice(0,300);
+  guardarLS("bins_his",historial);
+}
+
+/* ======================================================================
+   3) CARGA DE ARCHIVOS (CSV o JSON)
+   ====================================================================== */
+// Lector CSV propio: respeta comillas y comas dentro de comillas.
+function parseCSV(texto){
+  const filas=[];let fila=[],campo="",q=false;
+  for(let i=0;i<texto.length;i++){
+    const c=texto[i];
+    if(q){ if(c==='"'){ if(texto[i+1]==='"'){campo+='"';i++} else q=false } else campo+=c }
+    else if(c==='"') q=true;
+    else if(c===","){fila.push(campo);campo=""}
+    else if(c==="\n"){fila.push(campo);filas.push(fila);fila=[];campo=""}
+    else if(c!=="\r") campo+=c;
+  }
+  if(campo!==""||fila.length){fila.push(campo);filas.push(fila)}
+  return filas;
+}
+function csvARegistros(texto){
+  const filas=parseCSV(texto.replace(/^\ufeff/,""));
+  const cab=filas.shift().map(h=>h.trim().toLowerCase());
+  return filas.filter(f=>f.length>1).map(f=>{const r={};cab.forEach((h,i)=>{const v=(f[i]||"").trim();if(v&&v.toUpperCase()!=="NAN")r[h]=v});return r});
+}
+function establecerDatos(lista,origen){
+  datos=lista.filter(r=>r&&r.bin).map(r=>{r.bin=String(r.bin);return r});
+  mapa=new Map(datos.map(r=>[r.bin,r]));
+  $("estado").textContent=datos.length.toLocaleString("es")+" BINs · "+origen;
+  buscar();
+}
+/* ----- Base de datos del navegador (IndexedDB): guarda el archivo grande de forma permanente ----- */
+function abrirDB(){return new Promise((ok,mal)=>{const q=indexedDB.open("bins_db",1);q.onupgradeneeded=()=>q.result.createObjectStore("archivos");q.onsuccess=()=>ok(q.result);q.onerror=()=>mal(q.error)})}
+async function dbOp(modo,fn){const db=await abrirDB();return new Promise((ok,mal)=>{const t=db.transaction("archivos",modo),r=fn(t.objectStore("archivos"));t.oncomplete=()=>ok(r.result);t.onerror=()=>mal(t.error)})}
+const dbGuardar=f=>dbOp("readwrite",s=>s.put({nombre:f.name,blob:f},"datos"));
+const dbLeer=()=>dbOp("readonly",s=>s.get("datos"));
+const dbBorrar=()=>dbOp("readwrite",s=>s.delete("datos"));
+
+// Lee un archivo (CSV o JSON) y lo carga en la página.
+async function cargarBlob(blob,nombre,extra){
+  $("estado").textContent="Leyendo "+nombre+"… (puede tardar unos segundos)";
+  await new Promise(r=>setTimeout(r,30));
+  const t=await blob.text();
+  const lista=nombre.toLowerCase().endsWith(".json")?JSON.parse(t):csvARegistros(t);
+  establecerDatos(lista,nombre+(extra||""));
+}
+$("archivo").addEventListener("change",async e=>{
+  const f=e.target.files[0]; if(!f) return;
+  try{
+    await cargarBlob(f,f.name);
+    try{await dbGuardar(f);$("estado").textContent+=" · guardado en este navegador";$("olvidar").hidden=false}
+    catch(err){console.warn("No se pudo guardar de forma permanente",err)}
+  }catch(err){alert("No se pudo leer el archivo: "+err.message);$("estado").textContent="Error al leer"}
+});
+$("olvidar").onclick=async()=>{
+  if(!confirm("¿Borrar el archivo guardado en este navegador? Tendrás que volver a cargarlo."))return;
+  try{await dbBorrar()}catch(e){}
+  $("olvidar").hidden=true; establecerDatos(MUESTRA.map(x=>({...x})),"muestra (carga tu archivo)");
+};
+
+// Al abrir la página: 1) archivo guardado en el navegador, 2) archivo junto a index.html
+// (si usas un servidor), 3) muestra de ejemplo.
+async function autocarga(){
+  try{
+    const g=await dbLeer();
+    if(g&&g.blob){await cargarBlob(g.blob,g.nombre," · guardado en este navegador");$("olvidar").hidden=false;return}
+  }catch(e){console.warn("IndexedDB no disponible",e)}
+  for(const nombre of ["bins_unificados.json","bins_unificados.csv"]){
+    try{
+      const r=await fetch(nombre); if(!r.ok) continue;
+      $("estado").textContent="Descargando "+nombre+"…";
+      await cargarBlob(await r.blob(),nombre); return;
+    }catch(e){}
+  }
+  establecerDatos(MUESTRA.map(x=>({...x})),"muestra (carga tu archivo)");
+}
+
+/* ======================================================================
+   4) BÚSQUEDA
+   ====================================================================== */
+function buscar(){
+  const q=$("q").value.trim(), solo=q.replace(/[\s-]/g,"");
+  if(!q){resultados=datos}
+  else if(/^\d+$/.test(solo)){
+    const num=solo.slice(0,8);
+    const exacto=mapa.get(num)||mapa.get(num.slice(0,6));
+    resultados=(num.length>=6&&exacto)?[exacto]:datos.filter(r=>r.bin.startsWith(num));
+  }else{
+    const palabras=q.toLowerCase().split(/\s+/);
+    resultados=datos.filter(r=>{
+      const h=(r.issuer+" "+r.scheme+" "+r.type+" "+r.level+" "+r.country+" "+r.country_code+" "+(r.prepaid?"prepago prepaid":"")).toLowerCase()
+        .replace("debit","debit débito").replace("credit","credit crédito");
+      return palabras.every(p=>h.includes(p));
+    });
+  }
+  mostrados=0; if(pestana!=="cat") cambiarTab("cat"); else pintar();
+}
+let tmr; $("q").addEventListener("input",()=>{clearTimeout(tmr);tmr=setTimeout(buscar,250)});
+
+/* ======================================================================
+   5) TEXTOS EN LENGUAJE CLARO
+   ====================================================================== */
+const MARCAS={VISA:"Visa",MASTERCARD:"Mastercard",AMEX:"American Express",DISCOVER:"Discover","DINERS CLUB":"Diners Club",MAESTRO:"Maestro (red de débito de Mastercard)",JCB:"JCB",UNIONPAY:"UnionPay","PRIVATE LABEL":"tarjeta de marca propia (de una tienda o entidad)",EBT:"EBT (beneficios sociales de EE. UU.)"};
+const TIPOS={DEBIT:"débito (el dinero sale directo de la cuenta)",CREDIT:"crédito (usas dinero prestado por el banco)",CHARGE:"de cargo (se paga completo cada mes)"};
+const bandera=cc=>cc&&cc.length===2?String.fromCodePoint(...[...cc.toUpperCase()].map(c=>127397+c.charCodeAt(0))):"🌐";
+function resumen(r){
+  const marca=MARCAS[(r.scheme||"").toUpperCase()]||r.scheme||"una red desconocida";
+  const tipo=TIPOS[(r.type||"").toUpperCase()]||"de tipo no indicado";
+  const pre=r.prepaid&&/true|1|yes/i.test(r.prepaid)?" Es una tarjeta prepago: funciona con saldo cargado de antemano.":"";
+  const niv=r.level?` Categoría: ${r.level.toLowerCase()}.`:"";
+  return `Este BIN pertenece a ${marca}. Es una tarjeta ${tipo}.${niv}${pre} `+
+    (r.issuer?`La emite ${r.issuer}`:"No consta el banco emisor")+(r.country?`, en ${r.country}.`:".")+
+    " El BIN solo identifica a la entidad y el tipo de tarjeta; no revela datos de ningún cliente ni de ninguna cuenta.";
+}
+
+/* ======================================================================
+   6) VISTAS (catálogo, favoritos, historial, Luhn)
+   ====================================================================== */
+function filaBin(r){
+  return `<button class="item" data-bin="${esc(r.bin)}">
+    <b>${esc(r.bin)}</b><span>${esc(r.issuer||"Emisor no indicado")}<br>
+    <span class="tag">${esc(r.scheme||"?")}</span><span class="tag">${esc(r.type||"?")}</span>${r.level?`<span class="tag">${esc(r.level)}</span>`:""}</span>
+    <span>${bandera(r.country_code)} ${esc(r.country_code||"")}${esFav(r.bin)?" ⭐":""}</span></button>`;
+}
+function listaHTML(lista,vacio){
+  if(!lista.length) return `<p class="mut">${vacio}</p>`;
+  return lista.map(filaBin).join("");
+}
+function pintar(){
+  const v=$("vista");
+  if(pestana==="cat"){
+    const total=resultados.length; mostrados=Math.min(mostrados+POR_PAGINA,total);
+    let html=`<p class="mut">${total.toLocaleString("es")} resultado(s). Toca uno para ver su ficha.</p>`;
+    html+=listaHTML(resultados.slice(0,mostrados),"");
+    if(!total) html+=`<div class="card">No está en la lista local. ${/^\d{6,8}/.test($("q").value.replace(/[\s-]/g,""))?`<button class="pri" id="ext">🌐 Consultar servicio externo</button>`:"Prueba con otro término o un número de BIN."}</div>`;
+    if(mostrados<total) html+=`<button id="mas">Mostrar más</button>`;
+    v.innerHTML=html;
+    if($("mas")) $("mas").onclick=()=>{ mostrados=Math.min(mostrados+POR_PAGINA,total)-POR_PAGINA; pintar() };
+    if($("ext")) $("ext").onclick=()=>consultaExterna($("q").value.replace(/[\s-]/g,"").slice(0,8));
+  }else if(pestana==="fav"||pestana==="his"){
+    const lista=pestana==="fav"?favoritos:historial;
+    v.innerHTML=`<div class="row" style="margin-bottom:10px"><button id="expJ">⬇️ Exportar JSON</button><button id="expC">⬇️ Exportar CSV</button><button id="borrar">🗑️ Vaciar</button></div>`+
+      listaHTML(lista,pestana==="fav"?"Aún no tienes favoritos. Abre una ficha y pulsa ⭐.":"Los BINs que consultes se guardan aquí automáticamente.");
+    $("expJ").onclick=()=>descargar(JSON.stringify(lista,null,2),"bins_guardados.json","application/json");
+    $("expC").onclick=()=>descargar(aCSV(lista),"bins_guardados.csv","text/csv");
+    $("borrar").onclick=()=>{if(confirm("¿Vaciar esta lista?")){ if(pestana==="fav"){favoritos=[];guardarLS("bins_fav",[])}else{historial=[];guardarLS("bins_his",[])} pintar()}};
+  }else{ vistaLuhn() }
+}
+$("vista").addEventListener("click",e=>{const b=e.target.closest(".item");if(b) abrirFicha(b.dataset.bin)});
+document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>cambiarTab(b.dataset.t));
+function cambiarTab(t){pestana=t;document.querySelectorAll(".tabs button").forEach(b=>b.classList.toggle("on",b.dataset.t===t));if(t==="cat")mostrados=0;pintar()}
+
+/* ======================================================================
+   7) FICHA DETALLADA
+   ====================================================================== */
+function abrirFicha(bin,registro){
+  const r=registro||mapa.get(bin)||favoritos.find(x=>x.bin===bin)||historial.find(x=>x.bin===bin); if(!r) return;
+  registrarConsulta(r);
+  const tel=r.issuer_phone||r.bank_phone, web=r.issuer_url||r.bank_url;
+  const filas=[["Red / marca",MARCAS[(r.scheme||"").toUpperCase()]||r.scheme],["Tipo",TIPOS[(r.type||"").toUpperCase()]||r.type],["Categoría",r.level],
+    ["Prepago",r.prepaid?(/true|1|yes/i.test(r.prepaid)?"Sí":"No"):""],["Banco emisor",r.issuer],["País",r.country?`${bandera(r.country_code)} ${r.country} (${[r.country_code,r.country_code3].filter(Boolean).join(" / ")})`:""],
+    ["Teléfono",tel],["Sitio web",web?`<a href="${esc(/^https?:/i.test(web)?web:"https://"+web)}" target="_blank" rel="noopener noreferrer">${esc(web)}</a>`:""],
+    ["Ubicación",r.latitude&&r.longitude?`<a href="https://www.openstreetmap.org/?mlat=${esc(r.latitude)}&mlon=${esc(r.longitude)}#map=5/${esc(r.latitude)}/${esc(r.longitude)}" target="_blank" rel="noopener noreferrer">${esc(r.latitude)}, ${esc(r.longitude)}</a>`:""],
+    ["Largo del BIN",r.bin_length?r.bin_length+" dígitos":""],["Actualizado",r.updated_at],["Fuente(s)",r.sources]].filter(x=>x[1]);
+  $("ficha").innerHTML=`<div class="row"><div style="flex:1"><h2>${esc(r.bin)}</h2><span class="mut">Ficha del BIN</span></div>
+    <button id="fv">${esFav(r.bin)?"⭐ Quitar":"☆ Favorito"}</button><button id="cx">✕</button></div>
+    <div class="resumen">${esc(resumen(r))}</div>
+    <dl>${filas.map(([k,v])=>`<dt>${k}</dt><dd>${k==="Sitio web"||k==="Ubicación"?v:esc(v)}</dd>`).join("")}</dl>`;
+  $("fv").onclick=()=>{alternarFav(r);abrirFicha(r.bin,r);if(pestana!=="cat")pintar()};
+  $("cx").onclick=()=>$("dlg").close();
+  if(!$("dlg").open) $("dlg").showModal();
+}
+$("dlg").addEventListener("click",e=>{if(e.target===$("dlg"))$("dlg").close()});
+$("dlg").addEventListener("close",()=>{if(pestana!=="cat")pintar()});
+
+/* ======================================================================
+   8) SERVICIO EXTERNO DE RESPALDO (binlist.net, gratuito y con pocas consultas)
+   ====================================================================== */
+async function consultaExterna(bin){
+  $("vista").insertAdjacentHTML("beforeend",`<p class="mut" id="espera">Consultando servicio externo…</p>`);
+  try{
+    const resp=await fetch("https://lookup.binlist.net/"+bin,{headers:{"Accept-Version":"3"}});
+    if(resp.status===404) throw new Error("El servicio tampoco conoce este BIN.");
+    if(resp.status===429) throw new Error("Demasiadas consultas al servicio gratuito. Intenta más tarde.");
+    if(!resp.ok) throw new Error("Respuesta inesperada ("+resp.status+").");
+    const j=await resp.json(), p=j.country||{}, b=j.bank||{};
+    const r={bin,bin_length:String(bin.length),scheme:(j.scheme||"").toUpperCase(),type:(j.type||"").toUpperCase(),level:j.brand||"",
+      issuer:b.name||"",country:p.name||"",country_code:p.alpha2||"",prepaid:j.prepaid===true?"True":"",bank_phone:b.phone||"",bank_url:b.url||"",
+      latitude:p.latitude!=null?String(p.latitude):"",longitude:p.longitude!=null?String(p.longitude):"",updated_at:new Date().toISOString().slice(0,10),sources:"binlist.net"};
+    Object.keys(r).forEach(k=>{if(r[k]==="")delete r[k]});
+    abrirFicha(bin,r);
+  }catch(err){
+    $("espera")?.remove();
+    alert(err.message.includes("Failed to fetch")?"No se pudo conectar (¿sin internet o bloqueado por el navegador?).":err.message);
+  }
+}
+
+/* ======================================================================
+   9) ALGORITMO DE LUHN (módulo 10) — solo valida, no genera números
+   ====================================================================== */
+function luhn(num){
+  let suma=0,doble=false;
+  for(let i=num.length-1;i>=0;i--){
+    let d=+num[i];
+    if(doble){d*=2;if(d>9)d-=9}
+    suma+=d;doble=!doble;
+  }
+  return suma%10===0;
+}
+function vistaLuhn(){
+  $("vista").innerHTML=`<div class="card"><h3 style="margin-top:0">Validar con Luhn</h3>
+    <p class="mut">Comprueba si un número cumple el dígito verificador (módulo 10). Sirve para detectar errores de tecleo con números de prueba; <b>no</b> confirma que una tarjeta exista ni que tenga fondos.</p>
+    <input type="text" id="ln" inputmode="numeric" placeholder="Ej.: 4242 4242 4242 4242 (número de prueba)" autocomplete="off">
+    <div id="lr" style="margin-top:12px"></div></div>`;
+  $("ln").oninput=()=>{
+    const n=$("ln").value.replace(/[\s-]/g,"");
+    if(!n){$("lr").innerHTML="";return}
+    if(!/^\d+$/.test(n)){$("lr").innerHTML=`<span class="res-bad">Solo se permiten dígitos, espacios o guiones.</span>`;return}
+    if(n.length<12||n.length>19){$("lr").innerHTML=`<span class="res-bad">Longitud inusual (${n.length} dígitos). Las tarjetas suelen tener entre 12 y 19.</span>`;return}
+    const ok=luhn(n), b=mapa.get(n.slice(0,8))||mapa.get(n.slice(0,6));
+    $("lr").innerHTML=(ok?`<span class="res-ok">✔ Válido según Luhn.</span>`:`<span class="res-bad">✘ No cumple Luhn (probablemente hay un dígito mal).</span>`)+
+      (b?`<p>BIN <b>${esc(b.bin)}</b> encontrado: ${esc(b.scheme||"")} · ${esc(b.issuer||"")} <button id="vb">Ver ficha</button></p>`:`<p class="mut">El BIN ${esc(n.slice(0,6))} no está en la lista cargada.</p>`);
+    if($("vb")) $("vb").onclick=()=>abrirFicha(b.bin);
+  };
+}
+
+/* ======================================================================
+   10) UTILIDADES: exportar y modo oscuro
+   ====================================================================== */
+function aCSV(lista){
+  const celda=v=>`"${String(v??"").replace(/"/g,'""')}"`;
+  return [CAMPOS.join(","),...lista.map(r=>CAMPOS.map(c=>celda(r[c])).join(","))].join("\r\n");
+}
+function descargar(texto,nombre,tipo){
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+texto],{type:tipo+";charset=utf-8"}));
+  a.download=nombre;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+$("tema").onclick=()=>{
+  const r=document.documentElement, oscuro=r.dataset.theme?r.dataset.theme==="dark":matchMedia("(prefers-color-scheme:dark)").matches;
+  r.dataset.theme=oscuro?"light":"dark";
+  try{localStorage.setItem("bins_tema",r.dataset.theme)}catch(e){}
+};
+try{const t=localStorage.getItem("bins_tema");if(t)document.documentElement.dataset.theme=t}catch(e){}
+
+autocarga();
+</script>
+</body>
+</html>
