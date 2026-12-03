@@ -3,62 +3,238 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#2f5bea">
+<meta name="theme-color" content="#0a0c12">
 <link rel="manifest" href="manifest.json">
-<title>Consulta de BIN</title>
+<title>Kratos Tech — Consulta de BIN</title>
 <style>
-/* ===== Colores: modo claro por defecto, oscuro automático o con el botón ===== */
-:root{--bg:#f5f6f8;--card:#fff;--tx:#1b1f27;--mut:#667085;--bd:#e1e4ea;--ac:#2f5bea;--ac2:#e8eeff;--ok:#12805c;--bad:#c0392b}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12151b;--card:#1b2029;--tx:#e8ebf1;--mut:#97a1b3;--bd:#2c3340;--ac:#7c9cff;--ac2:#232c47;--ok:#4cc79b;--bad:#ff7b6b}}
-:root[data-theme="dark"]{--bg:#12151b;--card:#1b2029;--tx:#e8ebf1;--mut:#97a1b3;--bd:#2c3340;--ac:#7c9cff;--ac2:#232c47;--ok:#4cc79b;--bad:#ff7b6b}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-header{display:flex;align-items:center;gap:12px;padding:14px 20px;border-bottom:1px solid var(--bd);background:var(--card);flex-wrap:wrap}
-header h1{font-size:1.15rem;margin:0;flex:1}
-main{max-width:980px;margin:0 auto;padding:18px 16px 60px}
-.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:16px;margin-bottom:16px}
-button,.btn{font:inherit;cursor:pointer;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:10px;padding:8px 14px}
-button:hover,.btn:hover{border-color:var(--ac)}
-button.pri{background:var(--ac);border-color:var(--ac);color:#fff}
-input[type=search],input[type=text]{width:100%;font:inherit;padding:12px 14px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx)}
-select{font:inherit;padding:10px 12px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx);flex:1;min-width:150px}
-input:focus,select:focus,button:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
-.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
-details.card{padding:0}
-details.card summary{list-style:none;cursor:pointer;padding:16px;font-weight:600;display:flex;align-items:center;gap:8px}
-details.card summary::-webkit-details-marker{display:none}
-details.card summary::after{content:"▸";margin-left:auto;color:var(--mut)}
-details.card[open] summary::after{content:"▾"}
-details.card[open] summary{border-bottom:1px solid var(--bd)}
-.filtros{padding:16px}
-.filtros .row+.row{margin-top:10px}
-.mut{color:var(--mut);font-size:.9rem}
-.tabs{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
-.tabs button.on{background:var(--ac2);border-color:var(--ac);color:var(--ac)}
-/* Lista de BINs: cada fila es un botón, un clic abre la ficha */
-.item{display:grid;grid-template-columns:auto 1fr auto;gap:4px 12px;width:100%;text-align:left;margin-bottom:8px;padding:10px 14px;align-items:center}
-.item.sel{grid-template-columns:auto auto 1fr auto}
-.item b{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:1.05rem}
-.selchk{width:18px;height:18px;accent-color:var(--ac);cursor:pointer}
-.tag{display:inline-block;background:var(--ac2);color:var(--ac);border-radius:999px;padding:1px 10px;font-size:.8rem;margin-right:4px}
-/* Ficha en ventana */
-dialog{border:none;border-radius:16px;max-width:620px;width:94vw;padding:0;background:var(--card);color:var(--tx)}
-dialog::backdrop{background:rgba(0,0,0,.5)}
-.ficha{padding:20px}
-.ficha h2{margin:0 0 4px;font-family:ui-monospace,Menlo,Consolas,monospace}
-dl{display:grid;grid-template-columns:140px 1fr;gap:6px 12px;margin:14px 0}
-dt{color:var(--mut)} dd{margin:0;word-break:break-word}
-.resumen{background:var(--ac2);border-radius:10px;padding:12px 14px;margin:12px 0}
-.res-ok{color:var(--ok);font-weight:600}.res-bad{color:var(--bad);font-weight:600}
-a{color:var(--ac)}
-@media(max-width:520px){dl{grid-template-columns:1fr}dt{margin-top:6px}}
+:root {
+  --bg: #0a0c12;
+  --bg2: #0f131c;
+  --card: #141a24;
+  --card2: #1a2230;
+  --tx: #e8edf7;
+  --mut: #8b97ad;
+  --bd: #243044;
+  --ac: #00c8ff;
+  --ac2: rgba(0,200,255,0.12);
+  --red: #e11d2e;
+  --red2: rgba(225,29,46,0.15);
+  --ok: #2ee59d;
+  --bad: #ff5c5c;
+  --glow: 0 0 20px rgba(0,200,255,0.25);
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--tx);
+  font: 15px/1.55 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  min-height: 100vh;
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% -20%, rgba(0,200,255,0.08), transparent),
+    radial-gradient(ellipse 60% 40% at 100% 100%, rgba(225,29,46,0.06), transparent);
+}
+header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--bd);
+  background: linear-gradient(180deg, #121821 0%, var(--bg) 100%);
+  flex-wrap: wrap;
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  backdrop-filter: blur(8px);
+}
+header .logo {
+  height: 42px;
+  width: auto;
+  border-radius: 8px;
+  box-shadow: var(--glow);
+}
+header h1 {
+  font-size: 1.2rem;
+  margin: 0;
+  flex: 1;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  background: linear-gradient(90deg, #ff3b4a, #00c8ff);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+header h1 span { font-weight: 500; opacity: 0.85; font-size: 0.9em; }
+main { max-width: 980px; margin: 0 auto; padding: 18px 16px 70px; }
+.card {
+  background: var(--card);
+  border: 1px solid var(--bd);
+  border-radius: 14px;
+  padding: 16px;
+  margin-bottom: 16px;
+  box-shadow: 0 4px 24px rgba(0,0,0,0.25);
+}
+button, .btn {
+  font: inherit;
+  cursor: pointer;
+  border: 1px solid var(--bd);
+  background: var(--card2);
+  color: var(--tx);
+  border-radius: 10px;
+  padding: 8px 14px;
+  transition: 0.15s;
+}
+button:hover, .btn:hover { border-color: var(--ac); box-shadow: 0 0 12px rgba(0,200,255,0.15); }
+button.pri {
+  background: linear-gradient(135deg, #e11d2e, #c41122);
+  border-color: #e11d2e;
+  color: #fff;
+  font-weight: 600;
+}
+button.pri:hover { filter: brightness(1.1); box-shadow: 0 0 16px rgba(225,29,46,0.4); }
+button.cyan {
+  background: linear-gradient(135deg, #0090c0, #00c8ff);
+  border-color: var(--ac);
+  color: #001018;
+  font-weight: 600;
+}
+input[type=search], input[type=text], select, textarea {
+  width: 100%;
+  font: inherit;
+  padding: 11px 13px;
+  border: 1px solid var(--bd);
+  border-radius: 10px;
+  background: var(--bg2);
+  color: var(--tx);
+}
+input:focus, select:focus, button:focus-visible, textarea:focus {
+  outline: 2px solid var(--ac);
+  outline-offset: 1px;
+}
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+details.card { padding: 0; }
+details.card summary {
+  list-style: none; cursor: pointer; padding: 16px; font-weight: 600;
+  display: flex; align-items: center; gap: 8px;
+}
+details.card summary::-webkit-details-marker { display: none; }
+details.card summary::after { content: "▸"; margin-left: auto; color: var(--mut); }
+details.card[open] summary::after { content: "▾"; }
+details.card[open] summary { border-bottom: 1px solid var(--bd); }
+.filtros { padding: 16px; }
+.filtros .row+.row { margin-top: 10px; }
+.mut { color: var(--mut); font-size: .9rem; }
+.tabs { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+.tabs button {
+  background: var(--card);
+  border: 1px solid var(--bd);
+}
+.tabs button.on {
+  background: var(--ac2);
+  border-color: var(--ac);
+  color: var(--ac);
+  box-shadow: 0 0 12px rgba(0,200,255,0.15);
+}
+.item {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 4px 12px;
+  width: 100%;
+  text-align: left;
+  margin-bottom: 8px;
+  padding: 10px 14px;
+  align-items: center;
+  background: var(--card);
+}
+.item.sel { grid-template-columns: auto auto 1fr auto; }
+.item b { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 1.05rem; color: var(--ac); }
+.selchk { width: 18px; height: 18px; accent-color: var(--ac); cursor: pointer; }
+.tag {
+  display: inline-block;
+  background: var(--ac2);
+  color: var(--ac);
+  border-radius: 999px;
+  padding: 1px 10px;
+  font-size: .78rem;
+  margin-right: 4px;
+}
+dialog {
+  border: none;
+  border-radius: 16px;
+  max-width: 620px;
+  width: 94vw;
+  padding: 0;
+  background: var(--card);
+  color: var(--tx);
+  box-shadow: 0 20px 60px rgba(0,0,0,0.5), var(--glow);
+}
+dialog::backdrop { background: rgba(0,0,0,.65); }
+.ficha { padding: 20px; }
+.ficha h2 { margin: 0 0 4px; font-family: ui-monospace, Menlo, Consolas, monospace; color: var(--ac); }
+dl { display: grid; grid-template-columns: 140px 1fr; gap: 6px 12px; margin: 14px 0; }
+dt { color: var(--mut); } dd { margin: 0; word-break: break-word; }
+.resumen {
+  background: linear-gradient(135deg, var(--ac2), var(--red2));
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin: 12px 0;
+  border: 1px solid var(--bd);
+}
+.res-ok { color: var(--ok); font-weight: 600; }
+.res-bad { color: var(--bad); font-weight: 600; }
+a { color: var(--ac); }
+.gen-out {
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  line-height: 1.85;
+  background: var(--bg2);
+  border: 1px solid var(--bd);
+  border-radius: 10px;
+  padding: 14px 16px;
+  margin: 12px 0;
+  max-height: 420px;
+  overflow: auto;
+  white-space: pre;
+  color: #b8f0ff;
+}
+.method-card {
+  border: 1px solid var(--bd);
+  border-radius: 12px;
+  padding: 14px;
+  margin-bottom: 10px;
+  cursor: pointer;
+  transition: .15s;
+  background: var(--card2);
+}
+.method-card:hover, .method-card.on {
+  border-color: var(--ac);
+  background: var(--ac2);
+  box-shadow: 0 0 16px rgba(0,200,255,0.12);
+}
+.method-card h4 { margin: 0 0 6px; font-size: 1rem; color: var(--ac); }
+.stat { font-size: .85rem; color: var(--mut); margin-bottom: 6px; }
+.btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+textarea.big {
+  width: 100%;
+  min-height: 110px;
+  font: inherit;
+  padding: 12px;
+  border: 1px solid var(--bd);
+  border-radius: 10px;
+  background: var(--bg2);
+  color: var(--tx);
+  resize: vertical;
+}
+.fecha-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.fecha-row select { width: auto; min-width: 90px; }
+label.mut { display: block; margin-bottom: 4px; }
+@media(max-width:520px){ dl{grid-template-columns:1fr} dt{margin-top:6px} }
 </style>
 </head>
 <body>
 <header>
-  <h1>🔎 Consulta de BIN</h1>
+  <img src="kratos-logo.jpg" alt="Kratos Tech" class="logo">
+  <h1>KRATOS <span>TECH</span> · Consulta de BIN</h1>
   <span class="mut" id="estado">Cargando…</span>
-  <button id="tema" title="Cambiar modo claro/oscuro">🌓</button>
 </header>
 
 <main>
@@ -111,7 +287,8 @@ a{color:var(--ac)}
     <button data-t="cat" class="on">📚 Catálogo / resultados</button>
     <button data-t="fav">⭐ Favoritos</button>
     <button data-t="his">🕘 Consultados</button>
-    <button data-t="luhn">✅ Probar número (Luhn)</button>
+    <button data-t="gen">🎲 Generador</button>
+    <button data-t="extra">🔀 Extrapolación</button>
   </div>
 
   <section id="vista"></section>
@@ -409,28 +586,36 @@ function pintar(){
     const todosMarcados=lista.length>0&&lista.every(r=>seleccionados.has(r.bin));
     v.innerHTML=`
       <div class="row" style="margin-bottom:10px">
-        <button id="expJ">⬇️ Exportar JSON (completo)</button>
-        <button id="expC">⬇️ Exportar CSV (completo)</button>
+        <label class="row" style="gap:6px;flex:1"><input type="checkbox" id="selTodo" ${todosMarcados?"checked":""}> Seleccionar todos <span class="mut">(<span id="selCont">${seleccionados.size}</span> / ${lista.length})</span></label>
+        <button id="copiarSel" class="pri">📋 Copiar seleccionados</button>
+        <button id="copiarTodo">📋 Copiar todos</button>
+        <button id="guardarSelTxt">⬇️ .txt sel.</button>
+        <button id="guardarTodoTxt">⬇️ .txt todos</button>
         <button id="borrar">🗑️ Vaciar</button>
       </div>
-      <div class="row" style="margin-bottom:10px">
-        <label class="row" style="gap:6px;flex:1"><input type="checkbox" id="selTodo" ${todosMarcados?"checked":""}> Seleccionar todos <span class="mut">(<span id="selCont">${seleccionados.size}</span> de ${lista.length})</span></label>
-        <button id="guardarSelTxt" class="pri">📄 Guardar seleccionados (.txt)</button>
-        <button id="guardarTodoTxt">📄 Guardar todos los BIN (.txt)</button>
-      </div>
-      <p class="mut" style="margin-top:0">El .txt contiene solo los números de BIN, uno debajo del otro.</p>
+      <p class="mut" style="margin-top:0">Solo números de BIN, uno por línea.</p>
     `+listaHTMLSel(lista,pestana==="fav"?"Aún no tienes favoritos. Abre una ficha y pulsa ⭐.":"Los BINs que consultes se guardan aquí automáticamente.");
-    $("expJ").onclick=()=>descargar(JSON.stringify(lista,null,2),"bins_guardados.json","application/json");
-    $("expC").onclick=()=>descargar(aCSV(lista),"bins_guardados.csv","text/csv");
     $("borrar").onclick=()=>{if(confirm("¿Vaciar esta lista?")){ if(pestana==="fav"){favoritos=[];guardarLS("bins_fav",[])}else{historial=[];guardarLS("bins_his",[])} seleccionados.clear(); pintar()}};
     $("selTodo").onchange=e=>{ if(e.target.checked) lista.forEach(r=>seleccionados.add(r.bin)); else lista.forEach(r=>seleccionados.delete(r.bin)); pintar() };
+    $("copiarSel").onclick=async()=>{
+      const sel=lista.filter(r=>seleccionados.has(r.bin));
+      if(!sel.length){ alert("Marca al menos un BIN."); return; }
+      const ok=await copiarTexto(sel.map(r=>r.bin).join("\n"));
+      $("copiarSel").textContent=ok?"✅ Copiado":"⚠️";
+      setTimeout(()=>{if($("copiarSel"))$("copiarSel").textContent="📋 Copiar seleccionados";},1500);
+    };
+    $("copiarTodo").onclick=async()=>{
+      const ok=await copiarTexto(lista.map(r=>r.bin).join("\n"));
+      $("copiarTodo").textContent=ok?"✅ Copiado":"⚠️";
+      setTimeout(()=>{if($("copiarTodo"))$("copiarTodo").textContent="📋 Copiar todos";},1500);
+    };
     $("guardarSelTxt").onclick=()=>{
       const sel=lista.filter(r=>seleccionados.has(r.bin));
-      if(!sel.length){ alert("Primero marca al menos un BIN con su casilla."); return }
-      descargar(aTXT(sel),`bins_${nombreArchivo}_seleccionados.txt`,"text/plain");
+      if(!sel.length){ alert("Marca al menos un BIN."); return; }
+      descargar(aTXT(sel),`bins_${nombreArchivo}_sel.txt`,"text/plain");
     };
     $("guardarTodoTxt").onclick=()=>descargar(aTXT(lista),`bins_${nombreArchivo}.txt`,"text/plain");
-  }else{ vistaLuhn() }
+  }else if(pestana==="gen"){ vistaGenerador(window._genPrefijo||""); window._genPrefijo=""; }else if(pestana==="extra"){ vistaExtrapolacion(); }else{ $("vista").innerHTML="<p class=\"mut\">Selecciona una pestaña</p>"; }
 }
 $("vista").addEventListener("change",e=>{
   if(!e.target.classList.contains("selchk")) return;
@@ -498,9 +683,283 @@ async function consultaExterna(bin){
   }
 }
 
+
+
+
 /* ======================================================================
    9) ALGORITMO DE LUHN (módulo 10) — solo valida, no genera números
    ====================================================================== */
+
+
+
+
+/* ===== GENERADOR + EXTRAPOLACIÓN (Kratos Tech) ===== */
+function generarNumeroLuhn(prefijo, longitud){
+  longitud = longitud || 16;
+  var base = String(prefijo).replace(/\D/g,"");
+  if(base.length >= longitud) base = base.slice(0, longitud-1);
+  while(base.length < longitud-1) base += Math.floor(Math.random()*10);
+  var suma=0, doble=true;
+  for(var i=base.length-1;i>=0;i--){
+    var d=+base[i];
+    if(doble){d*=2;if(d>9)d-=9;}
+    suma+=d; doble=!doble;
+  }
+  return base + ((10-(suma%10))%10);
+}
+function randomCVV(){ return String(Math.floor(100+Math.random()*900)); }
+
+function buildYearOptions(selected){
+  var h = "";
+  for(var y=2026; y<=2040; y++){
+    var yy = String(y).slice(-2);
+    h += '<option value="'+yy+'"'+(selected===yy?' selected':'')+'>'+y+'</option>';
+  }
+  return h;
+}
+function buildMonthOptions(selected){
+  var h = "";
+  for(var m=1; m<=12; m++){
+    var mm = String(m).padStart(2,"0");
+    h += '<option value="'+mm+'"'+(selected===mm?' selected':'')+'>'+mm+'</option>';
+  }
+  return h;
+}
+function getFechaFromSelects(prefix){
+  var mes = $(prefix+"Mes").value;
+  var anio = $(prefix+"Anio").value;
+  return mes + "/" + anio;
+}
+function randomFecha(){
+  var mes = String(Math.floor(Math.random()*12)+1).padStart(2,"0");
+  var anio = String(Math.floor(Math.random()*15)+26).padStart(2,"0"); // 26-40
+  return mes+"/"+anio;
+}
+
+function vistaGenerador(prefijoInicial){
+  prefijoInicial = prefijoInicial || "";
+  $("vista").innerHTML =
+    '<div class="card">'+
+      '<h3 style="margin-top:0;color:var(--ac)">🎲 Generador Luhn</h3>'+
+      '<p class="mut">Genera números de 16 dígitos válidos (algoritmo Luhn) a partir de un prefijo.</p>'+
+      '<label class="mut">Prefijo / BIN (6–15 dígitos)</label>'+
+      '<input type="text" id="genPrefijo" inputmode="numeric" placeholder="Ej: 454031051133 o 458514" maxlength="15" value="'+esc(prefijoInicial)+'" style="margin-bottom:14px">'+
+      '<div class="row" style="margin-bottom:14px">'+
+        '<div style="flex:1;min-width:120px"><label class="mut">Cantidad</label>'+
+          '<select id="genCantidad"><option value="5">5</option><option value="10" selected>10</option><option value="15">15</option><option value="20">20</option><option value="30">30</option><option value="50">50</option></select></div>'+
+        '<div style="flex:1;min-width:140px"><label class="mut">Modo de fecha</label>'+
+          '<select id="genModoFecha"><option value="ninguna">Sin fecha</option><option value="fija">Fecha fija</option><option value="aleatoria" selected>Aleatoria</option></select></div>'+
+      '</div>'+
+      '<div id="genFechaBox" style="display:none;margin-bottom:14px">'+
+        '<label class="mut">Fecha fija</label>'+
+        '<div class="fecha-row">'+
+          '<select id="genMes">'+buildMonthOptions("07")+'</select>'+
+          '<span class="mut">/</span>'+
+          '<select id="genAnio">'+buildYearOptions("29")+'</select>'+
+        '</div>'+
+      '</div>'+
+      '<div class="row" style="margin-bottom:16px">'+
+        '<label class="row" style="gap:6px;cursor:pointer"><input type="checkbox" id="genCvv" checked> Incluir CVV</label>'+
+      '</div>'+
+      '<button class="pri" id="btnGenerar">⚡ Generar números</button>'+
+      '<div id="genResultado" style="margin-top:18px"></div>'+
+    '</div>';
+
+  $("genModoFecha").onchange = function(){
+    $("genFechaBox").style.display = $("genModoFecha").value==="fija" ? "block" : "none";
+  };
+  $("btnGenerar").onclick = ejecutarGenerador;
+  $("genPrefijo").addEventListener("keydown", function(e){ if(e.key==="Enter") ejecutarGenerador(); });
+}
+
+function ejecutarGenerador(){
+  var prefijo = $("genPrefijo").value.replace(/\D/g,"");
+  var cantidad = +$("genCantidad").value || 10;
+  var modoFecha = $("genModoFecha").value;
+  var conCvv = $("genCvv").checked;
+
+  if(prefijo.length < 6){
+    $("genResultado").innerHTML = '<p class="res-bad">El prefijo debe tener al menos 6 dígitos.</p>';
+    return;
+  }
+
+  var expFija = null;
+  if(modoFecha === "fija") expFija = getFechaFromSelects("gen");
+
+  var generados = new Set(), intentos = 0;
+  while(generados.size < cantidad && intentos < cantidad*30){
+    var num = generarNumeroLuhn(prefijo, 16);
+    if(luhn(num)) generados.add(num);
+    intentos++;
+  }
+
+  var lineas = [...generados].map(function(num){
+    var l = num;
+    if(modoFecha==="fija" && expFija) l += "|" + expFija;
+    else if(modoFecha==="aleatoria") l += "|" + randomFecha();
+    if(conCvv) l += "|" + randomCVV();
+    return l;
+  });
+
+  // Mostrar uno debajo del otro de forma limpia
+  var htmlOut = lineas.map(function(l){ return esc(l); }).join("<br>");
+
+  $("genResultado").innerHTML =
+    '<div class="stat">'+lineas.length+' números generados · prefijo <b style="color:var(--ac)">'+esc(prefijo)+'</b></div>'+
+    '<div class="gen-out" id="genOut">'+htmlOut+'</div>'+
+    '<div class="btn-row">'+
+      '<button id="copiarGen">📋 Copiar todos</button>'+
+      '<button id="descargarGen">⬇️ Descargar .txt</button>'+
+      '<button class="cyan" id="enviarExtra">🔀 Enviar a Extrapolación</button>'+
+    '</div>';
+
+  $("copiarGen").onclick = async function(){
+    var ok = await copiarTexto(lineas.join("\n"));
+    $("copiarGen").textContent = ok ? "✅ Copiado" : "⚠️ Error";
+    setTimeout(function(){ if($("copiarGen")) $("copiarGen").textContent="📋 Copiar todos"; }, 1600);
+  };
+  $("descargarGen").onclick = function(){ descargar(lineas.join("\r\n"), "gen_"+prefijo+".txt", "text/plain"); };
+  $("enviarExtra").onclick = function(){
+    window._extraBase = lineas.map(function(l){ return l.split("|")[0]; }).slice(0,12);
+    cambiarTab("extra");
+  };
+}
+
+function vistaExtrapolacion(){
+  var base = window._extraBase || [];
+  $("vista").innerHTML =
+    '<div class="card">'+
+      '<h3 style="margin-top:0;color:var(--ac)">🔀 Extrapolación</h3>'+
+      '<p class="mut">Pega números base (uno por línea). Elige el método y genera variantes válidas con Luhn.</p>'+
+      '<label class="mut">Números base (uno por línea)</label>'+
+      '<textarea class="big" id="extraInput" placeholder="4585140015775371">'+base.join("\n")+'</textarea>'+
+      '<div style="margin:16px 0 8px" class="mut">Método de extrapolación</div>'+
+      '<div class="method-card on" data-m="1" id="m1"><h4>Método 1 — Super Explotación</h4><p class="mut" style="margin:0">Usa los últimos 4 dígitos + cálculo de pares (suma → ÷2 → ×5) + plantillas.</p></div>'+
+      '<div class="method-card" data-m="2" id="m2"><h4>Método 2 — Similitud</h4><p class="mut" style="margin:0">Dígitos centrales del 3.er grupo + total + patrón de similitud entre tarjetas.</p></div>'+
+      '<div class="row" style="margin:16px 0">'+
+        '<div style="flex:1;min-width:110px"><label class="mut">Cantidad</label>'+
+          '<select id="extraCant"><option value="5">5</option><option value="10" selected>10</option><option value="15">15</option><option value="20">20</option></select></div>'+
+        '<div style="flex:1;min-width:130px"><label class="mut">Modo de fecha</label>'+
+          '<select id="extraFechaModo"><option value="aleatoria" selected>Aleatoria</option><option value="fija">Fija</option><option value="ninguna">Ninguna</option></select></div>'+
+      '</div>'+
+      '<div id="extraFechaBox" style="display:none;margin-bottom:14px">'+
+        '<label class="mut">Fecha fija</label>'+
+        '<div class="fecha-row">'+
+          '<select id="extraMes">'+buildMonthOptions("07")+'</select>'+
+          '<span class="mut">/</span>'+
+          '<select id="extraAnio">'+buildYearOptions("29")+'</select>'+
+        '</div>'+
+      '</div>'+
+      '<div class="row" style="margin-bottom:8px">'+
+        '<label class="row" style="gap:6px;cursor:pointer"><input type="checkbox" id="extraCvv" checked> Incluir CVV</label>'+
+        '<button class="pri" id="btnExtra">⚡ Ejecutar extrapolación</button>'+
+      '</div>'+
+      '<div id="extraResultado" style="margin-top:18px"></div>'+
+    '</div>';
+
+  var metodo = "1";
+  document.querySelectorAll(".method-card").forEach(function(card){
+    card.onclick = function(){
+      document.querySelectorAll(".method-card").forEach(function(c){ c.classList.remove("on"); });
+      card.classList.add("on");
+      metodo = card.dataset.m;
+    };
+  });
+  $("extraFechaModo").onchange = function(){
+    $("extraFechaBox").style.display = $("extraFechaModo").value==="fija" ? "block" : "none";
+  };
+  $("btnExtra").onclick = function(){ ejecutarExtrapolacion(metodo); };
+}
+
+function ejecutarExtrapolacion(metodo){
+  var raw = $("extraInput").value.trim();
+  var lineas = raw.split(/[\n\r]+/).map(function(l){ return l.replace(/\D/g,"").slice(0,16); }).filter(function(l){ return l.length>=12; });
+  if(lineas.length < 1){
+    $("extraResultado").innerHTML = '<p class="res-bad">Necesitas al menos 1 número base.</p>';
+    return;
+  }
+
+  var cantidad = +$("extraCant").value || 10;
+  var modoFecha = $("extraFechaModo").value;
+  var conCvv = $("extraCvv").checked;
+  var expFija = null;
+  if(modoFecha === "fija") expFija = getFechaFromSelects("extra");
+
+  var T1 = lineas[0].padEnd(16,"0").slice(0,16);
+  var T2 = (lineas[1] || lineas[0]).padEnd(16,"0").slice(0,16);
+  var bin = T1.slice(0,6);
+  var resultados = [];
+
+  if(metodo === "1"){
+    var last4 = T1.slice(-4);
+    var c1 = generarNumeroLuhn(bin + String(Math.floor(Math.random()*1e9)).slice(0,9), 16);
+    var c2 = generarNumeroLuhn(bin + String(Math.floor(Math.random()*1e9)).slice(0,9), 16);
+    var c1m = c1.slice(0,12) + last4, c2m = c2.slice(0,12) + last4;
+    var p1 = c1m.slice(8,10), p2 = c2m.slice(8,10);
+    var s1 = (+p1[0])+(+p1[1]), s2 = (+p2[0])+(+p2[1]);
+    var total = Math.floor(s1/2)*5 + Math.floor(s2/2)*5;
+    var totalStr = String(total).padStart(2,"0").slice(-2);
+    var templates = [c1m.slice(0,8)+totalStr+"XXXXXX", c2m.slice(0,8)+totalStr+"XXXXXX", bin+"XX"+totalStr+"XXXXXX"];
+    var set = new Set(), guard = 0;
+    while(set.size < cantidad && guard < cantidad*40){
+      var tpl = templates[Math.floor(Math.random()*templates.length)];
+      var partial = "";
+      for(var i=0;i<tpl.length;i++){ var ch=tpl[i]; partial += (ch==="X"||ch==="x") ? Math.floor(Math.random()*10) : ch; }
+      if(partial.length >= 15){ var num = generarNumeroLuhn(partial.slice(0,15),16); if(luhn(num)) set.add(num); }
+      guard++;
+    }
+    resultados = [...set];
+  } else {
+    var mid1 = T1.slice(9,11), mid2 = T2.slice(9,11);
+    var s1 = (+mid1[0])+(+mid1[1]), s2 = (+mid2[0])+(+mid2[1]);
+    var total = Math.floor(s1/2)*5 + Math.floor(s2/2)*5;
+    var totalStr = String(total).padStart(2,"0").slice(-2);
+    var template = T1.slice(0,8) + totalStr + "XXXXXX";
+    var pattern = T1.slice(0,8) + "X" + T1.slice(9,11) + "XXXXX";
+    if(pattern.slice(-1)==="X") pattern = pattern.slice(0,-1) + "1";
+    var set = new Set(), guard = 0;
+    while(set.size < cantidad && guard < cantidad*40){
+      var tpl = Math.random() < 0.55 ? template : pattern;
+      var partial = "";
+      for(var i=0;i<tpl.length;i++){ var ch=tpl[i]; partial += (ch==="X"||ch==="x") ? Math.floor(Math.random()*10) : ch; }
+      var num = generarNumeroLuhn(partial.slice(0,15),16);
+      if(luhn(num)) set.add(num);
+      guard++;
+    }
+    resultados = [...set];
+  }
+
+  var salida = resultados.map(function(num){
+    var l = num;
+    if(modoFecha==="fija" && expFija) l += "|" + expFija;
+    else if(modoFecha==="aleatoria") l += "|" + randomFecha();
+    if(conCvv) l += "|" + randomCVV();
+    return l;
+  });
+
+  var htmlOut = salida.map(function(l){ return esc(l); }).join("<br>");
+
+  $("extraResultado").innerHTML =
+    '<div class="stat">Método '+metodo+' · <b style="color:var(--ac)">'+salida.length+'</b> resultados</div>'+
+    '<div class="gen-out">'+htmlOut+'</div>'+
+    '<div class="btn-row">'+
+      '<button id="copiarExtra">📋 Copiar</button>'+
+      '<button id="descargarExtra">⬇️ .txt</button>'+
+      '<button class="cyan" id="enviarGen">🎲 Enviar al Generador</button>'+
+    '</div>';
+
+  $("copiarExtra").onclick = async function(){
+    var ok = await copiarTexto(salida.join("\n"));
+    $("copiarExtra").textContent = ok ? "✅ Copiado" : "⚠️";
+    setTimeout(function(){ if($("copiarExtra")) $("copiarExtra").textContent="📋 Copiar"; }, 1600);
+  };
+  $("descargarExtra").onclick = function(){ descargar(salida.join("\r\n"), "extra_m"+metodo+".txt", "text/plain"); };
+  $("enviarGen").onclick = function(){
+    window._genPrefijo = resultados[0] ? resultados[0].slice(0,12) : "";
+    cambiarTab("gen");
+  };
+}
+
 function luhn(num){
   let suma=0,doble=false;
   for(let i=num.length-1;i>=0;i--){
@@ -571,12 +1030,6 @@ function descargar(texto,nombre,tipo){
   const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+texto],{type:tipo+";charset=utf-8"}));
   a.download=nombre;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 }
-$("tema").onclick=()=>{
-  const r=document.documentElement, oscuro=r.dataset.theme?r.dataset.theme==="dark":matchMedia("(prefers-color-scheme:dark)").matches;
-  r.dataset.theme=oscuro?"light":"dark";
-  try{localStorage.setItem("bins_tema",r.dataset.theme)}catch(e){}
-};
-try{const t=localStorage.getItem("bins_tema");if(t)document.documentElement.dataset.theme=t}catch(e){}
 
 /* ======================================================================
    11) MODO SIN CONEXIÓN (PWA): permite abrir la página ya instalada o sin
