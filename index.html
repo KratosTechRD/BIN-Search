@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#2f5bea">
+<link rel="manifest" href="manifest.json">
 <title>Consulta de BIN</title>
 <style>
 /* ===== Colores: modo claro por defecto, oscuro automático o con el botón ===== */
@@ -75,6 +77,10 @@ a{color:var(--ac)}
   <section class="card">
     <input type="search" id="q" placeholder="Número de BIN (6 u 8 dígitos), banco, marca, tipo o país… ej.: 400193, visa, banco popular, Spain">
     <p class="mut" id="ayudaBusqueda" style="margin-bottom:0">Puedes pegar el número completo de una tarjeta: se usan solo sus primeros 8 o 6 dígitos para buscar.</p>
+    <div class="row" style="margin-top:10px">
+      <button id="compartir">🔗 Compartir esta búsqueda</button>
+      <span class="mut" id="compartirMsg"></span>
+    </div>
   </section>
 
   <!-- Búsqueda avanzada: filtros combinables por país, marca, tipo, categoría y banco -->
@@ -89,6 +95,13 @@ a{color:var(--ac)}
       </div>
       <div class="row">
         <input type="text" id="fBanco" placeholder="Nombre del banco emisor…" style="flex:2;min-width:220px">
+        <select id="fOrden">
+          <option value="bin">Ordenar por número de BIN</option>
+          <option value="issuer">Ordenar por banco (A-Z)</option>
+          <option value="country">Ordenar por país (A-Z)</option>
+          <option value="level">Ordenar por categoría (A-Z)</option>
+          <option value="scheme">Ordenar por marca (A-Z)</option>
+        </select>
         <button id="limpiarFiltros">✖ Limpiar filtros</button>
       </div>
     </div>
@@ -118,7 +131,7 @@ const CAMPOS=["bin","bin_length","scheme","type","level","issuer","country","cou
 let datos=[];            // todos los registros cargados
 let mapa=new Map();      // bin -> registro (búsqueda instantánea por número)
 let pestana="cat", resultados=[], mostrados=0;
-let filtros={pais:"",marca:"",tipo:"",nivel:"",banco:""};  // filtros de la búsqueda avanzada
+let filtros={pais:"",marca:"",tipo:"",nivel:"",banco:"",orden:"bin"};  // filtros de la búsqueda avanzada
 let seleccionados=new Set();  // BINs marcados con casilla en Favoritos/Consultados, para exportar a .txt
 const POR_PAGINA=50;
 const $=id=>document.getElementById(id);
@@ -163,7 +176,15 @@ function csvARegistros(texto){
   return filas.filter(f=>f.length>1).map(f=>{const r={};cab.forEach((h,i)=>{const v=(f[i]||"").trim();if(v&&v.toUpperCase()!=="NAN")r[h]=v});return r});
 }
 function establecerDatos(lista,origen){
-  datos=lista.filter(r=>r&&r.bin).map(r=>{r.bin=String(r.bin);return r});
+  // "_h" se calcula una sola vez por BIN aquí, en vez de reconstruirlo en cada tecla que
+  // el usuario escribe en el buscador. Con cientos de miles de filas, esto es lo que más
+  // nota la diferencia de velocidad al escribir.
+  datos=lista.filter(r=>r&&r.bin).map(r=>{
+    r.bin=String(r.bin);
+    r._h=(r.issuer+" "+r.scheme+" "+r.type+" "+r.level+" "+r.country+" "+r.country_code+" "+(r.prepaid?"prepago prepaid":""))
+      .toLowerCase().replace("debit","debit débito").replace("credit","credit crédito");
+    return r;
+  });
   mapa=new Map(datos.map(r=>[r.bin,r]));
   $("estado").textContent=datos.length.toLocaleString("es")+" BINs · "+origen;
   llenarFiltros();
@@ -216,7 +237,7 @@ async function autocarga(){
 }
 
 /* ======================================================================
-   4) BÚSQUEDA (texto libre + filtros avanzados combinados)
+   4) BÚSQUEDA (texto libre + filtros avanzados + orden, todo combinado)
    ====================================================================== */
 // Aplica los filtros del panel "Búsqueda avanzada" sobre una lista ya dada.
 function aplicarFiltros(lista){
@@ -229,6 +250,16 @@ function aplicarFiltros(lista){
     (!banco || (r.issuer||"").toLowerCase().includes(banco))
   );
 }
+// Ordena la lista final según lo elegido en "Ordenar por…" (por defecto, ya viene por BIN).
+const CLAVES_ORDEN={
+  bin:r=>r.bin, issuer:r=>(r.issuer||"").toLowerCase(), country:r=>(r.country||"").toLowerCase(),
+  level:r=>(r.level||"").toLowerCase(), scheme:r=>(r.scheme||"").toLowerCase(),
+};
+function aplicarOrden(lista){
+  if(filtros.orden==="bin") return lista;  // ya vienen ordenados por BIN desde el origen
+  const clave=CLAVES_ORDEN[filtros.orden]||CLAVES_ORDEN.bin;
+  return [...lista].sort((a,b)=>{const x=clave(a),y=clave(b);return x<y?-1:x>y?1:0});
+}
 function buscar(){
   const q=$("q").value.trim(), solo=q.replace(/[\s-]/g,"");
   let base;
@@ -238,20 +269,21 @@ function buscar(){
     const exacto=mapa.get(num)||mapa.get(num.slice(0,6));
     base=(num.length>=6&&exacto)?[exacto]:datos.filter(r=>r.bin.startsWith(num));
   }else{
+    // Usa el texto "_h" ya calculado al cargar los datos (ver establecerDatos), en vez de
+    // reconstruirlo para cada una de las filas en cada tecla pulsada.
     const palabras=q.toLowerCase().split(/\s+/);
-    base=datos.filter(r=>{
-      const h=(r.issuer+" "+r.scheme+" "+r.type+" "+r.level+" "+r.country+" "+r.country_code+" "+(r.prepaid?"prepago prepaid":"")).toLowerCase()
-        .replace("debit","debit débito").replace("credit","credit crédito");
-      return palabras.every(p=>h.includes(p));
-    });
+    base=datos.filter(r=>palabras.every(p=>r._h.includes(p)));
   }
-  resultados=aplicarFiltros(base);
+  resultados=aplicarOrden(aplicarFiltros(base));
   mostrados=0; if(pestana!=="cat") cambiarTab("cat"); else pintar();
 }
 let tmr; $("q").addEventListener("input",()=>{clearTimeout(tmr);tmr=setTimeout(buscar,250)});
 
 // Llena los <select> de país, marca, tipo y categoría con los valores que de verdad
-// existen en los datos cargados (así nunca aparece una opción vacía de resultados).
+// existen en los datos cargados (así nunca aparece una opción vacía de resultados), y
+// deja cada <select> en el valor que tengan los filtros activos (p. ej. al restaurar
+// una búsqueda compartida por enlace).
+const CLAVE_SELECT={fPais:"pais",fMarca:"marca",fTipo:"tipo",fNivel:"nivel"};
 function llenarFiltros(){
   const paises=new Map(), marcas=new Set(), tipos=new Set(), niveles=new Set();
   datos.forEach(r=>{
@@ -260,34 +292,56 @@ function llenarFiltros(){
     if(r.type) tipos.add(r.type.toUpperCase());
     if(r.level) niveles.add(r.level);
   });
-  const rellenar=(sel,todas,entradas)=>{
-    const actual=sel.value;
+  const rellenar=(id,todas,entradas)=>{
+    const sel=$(id), clave=CLAVE_SELECT[id], deseado=filtros[clave];
     sel.innerHTML=`<option value="">${todas}</option>`+entradas.map(([v,t])=>`<option value="${esc(v)}">${esc(t)}</option>`).join("");
-    sel.value=[...sel.options].some(o=>o.value===actual)?actual:"";
+    sel.value=[...sel.options].some(o=>o.value===deseado)?deseado:"";
+    filtros[clave]=sel.value;  // si el valor deseado ya no existe en los datos, el filtro se ajusta solo
   };
   const NOMBRES_TIPO={DEBIT:"Débito",CREDIT:"Crédito",CHARGE:"De cargo"};
-  rellenar($("fPais"),"Todos los países",[...paises.entries()].sort((a,b)=>a[1].localeCompare(b[1],"es")).map(([c,n])=>[c,`${bandera(c)} ${n}`]));
-  rellenar($("fMarca"),"Todas las marcas",[...marcas].sort().map(m=>[m,MARCAS[m]||m]));
-  rellenar($("fTipo"),"Débito o crédito",[...tipos].sort().map(t=>[t,NOMBRES_TIPO[t]||t]));
-  rellenar($("fNivel"),"Todas las categorías",[...niveles].sort().map(l=>[l,l]));
+  rellenar("fPais","Todos los países",[...paises.entries()].sort((a,b)=>a[1].localeCompare(b[1],"es")).map(([c,n])=>[c,`${bandera(c)} ${n}`]));
+  rellenar("fMarca","Todas las marcas",[...marcas].sort().map(m=>[m,MARCAS[m]||m]));
+  rellenar("fTipo","Débito o crédito",[...tipos].sort().map(t=>[t,NOMBRES_TIPO[t]||t]));
+  rellenar("fNivel","Todas las categorías",[...niveles].sort().map(l=>[l,l]));
+  $("fBanco").value=filtros.banco;
+  $("fOrden").value=filtros.orden;
+  actualizarContadorFiltros();
 }
 function actualizarContadorFiltros(){
-  const n=Object.values(filtros).filter(Boolean).length;
+  const n=Object.entries(filtros).filter(([k,v])=>k!=="orden"&&v).length;
   $("contadorFiltros").textContent=n?`· ${n} activo(s)`:"";
 }
 ["fPais","fMarca","fTipo","fNivel"].forEach(id=>{
-  const clave={fPais:"pais",fMarca:"marca",fTipo:"tipo",fNivel:"nivel"}[id];
-  $(id).addEventListener("change",()=>{filtros[clave]=$(id).value;actualizarContadorFiltros();buscar()});
+  $(id).addEventListener("change",()=>{filtros[CLAVE_SELECT[id]]=$(id).value;actualizarContadorFiltros();buscar()});
 });
+$("fOrden").addEventListener("change",()=>{filtros.orden=$("fOrden").value;buscar()});
 let tmrBanco; $("fBanco").addEventListener("input",()=>{
   clearTimeout(tmrBanco);
   tmrBanco=setTimeout(()=>{filtros.banco=$("fBanco").value.trim();actualizarContadorFiltros();buscar()},250);
 });
 $("limpiarFiltros").onclick=()=>{
-  filtros={pais:"",marca:"",tipo:"",nivel:"",banco:""};
+  filtros={pais:"",marca:"",tipo:"",nivel:"",banco:"",orden:"bin"};
   ["fPais","fMarca","fTipo","fNivel"].forEach(id=>$(id).value="");
-  $("fBanco").value="";
+  $("fBanco").value=""; $("fOrden").value="bin";
   actualizarContadorFiltros(); buscar();
+};
+
+/* ----- Compartir una búsqueda: guarda la consulta y los filtros en la URL ----- */
+// Al abrir la página, si la URL trae parámetros, se restauran antes de cargar los datos.
+function restaurarDesdeURL(){
+  const p=new URLSearchParams(location.search);
+  if(p.has("q")) $("q").value=p.get("q");
+  ["pais","marca","tipo","nivel","banco","orden"].forEach(k=>{ if(p.has(k)) filtros[k]=p.get(k) });
+}
+$("compartir").onclick=async()=>{
+  const p=new URLSearchParams();
+  if($("q").value.trim()) p.set("q",$("q").value.trim());
+  Object.entries(filtros).forEach(([k,v])=>{ if(v && !(k==="orden"&&v==="bin")) p.set(k,v) });
+  const url=location.origin+location.pathname+(p.toString()?`?${p}`:"");
+  const ok=await copiarTexto(url);
+  if(ok){ $("compartirMsg").textContent="✅ Enlace copiado al portapapeles" }
+  else{ window.prompt("Copia este enlace:",url); $("compartirMsg").textContent="" }
+  setTimeout(()=>{$("compartirMsg").textContent=""},3000);
 };
 
 /* ======================================================================
@@ -337,13 +391,18 @@ function pintar(){
   const v=$("vista");
   if(pestana==="cat"){
     const total=resultados.length; mostrados=Math.min(mostrados+POR_PAGINA,total);
-    let html=`<p class="mut">${total.toLocaleString("es")} resultado(s). Toca uno para ver su ficha.</p>`;
+    let html=`<div class="row" style="margin-bottom:8px">
+        <p class="mut" style="flex:1;margin:0">${total.toLocaleString("es")} resultado(s). Toca uno para ver su ficha.</p>
+        ${total?`<button id="expResCSV">⬇️ CSV</button><button id="expResTXT">⬇️ TXT</button>`:""}
+      </div>`;
     html+=listaHTML(resultados.slice(0,mostrados),"");
     if(!total) html+=`<div class="card">No está en la lista local. ${/^\d{6,8}/.test($("q").value.replace(/[\s-]/g,""))?`<button class="pri" id="ext">🌐 Consultar servicio externo</button>`:"Prueba con otro término o un número de BIN."}</div>`;
     if(mostrados<total) html+=`<button id="mas">Mostrar más</button>`;
     v.innerHTML=html;
     if($("mas")) $("mas").onclick=()=>{ mostrados=Math.min(mostrados+POR_PAGINA,total)-POR_PAGINA; pintar() };
     if($("ext")) $("ext").onclick=()=>consultaExterna($("q").value.replace(/[\s-]/g,"").slice(0,8));
+    if($("expResCSV")) $("expResCSV").onclick=()=>descargar(aCSV(resultados),"bins_resultados.csv","text/csv");
+    if($("expResTXT")) $("expResTXT").onclick=()=>descargar(aTXT(resultados),"bins_resultados.txt","text/plain");
   }else if(pestana==="fav"||pestana==="his"){
     const lista=pestana==="fav"?favoritos:historial;
     const nombreArchivo=pestana==="fav"?"favoritos":"consultados";
@@ -401,11 +460,17 @@ function abrirFicha(bin,registro){
     ["Ubicación",r.latitude&&r.longitude?`<a href="https://www.openstreetmap.org/?mlat=${esc(r.latitude)}&mlon=${esc(r.longitude)}#map=5/${esc(r.latitude)}/${esc(r.longitude)}" target="_blank" rel="noopener noreferrer">${esc(r.latitude)}, ${esc(r.longitude)}</a>`:""],
     ["Largo del BIN",r.bin_length?r.bin_length+" dígitos":""],["Actualizado",r.updated_at],["Fuente(s)",r.sources]].filter(x=>x[1]);
   $("ficha").innerHTML=`<div class="row"><div style="flex:1"><h2>${esc(r.bin)}</h2><span class="mut">Ficha del BIN</span></div>
+    <button id="cp" title="Copiar el número de BIN">📋 Copiar</button>
     <button id="fv">${esFav(r.bin)?"⭐ Quitar":"☆ Favorito"}</button><button id="cx">✕</button></div>
     <div class="resumen">${esc(resumen(r))}</div>
     <dl>${filas.map(([k,v])=>`<dt>${k}</dt><dd>${k==="Sitio web"||k==="Ubicación"?v:esc(v)}</dd>`).join("")}</dl>`;
   $("fv").onclick=()=>{alternarFav(r);abrirFicha(r.bin,r);if(pestana!=="cat")pintar()};
   $("cx").onclick=()=>$("dlg").close();
+  $("cp").onclick=async()=>{
+    const ok=await copiarTexto(r.bin);
+    $("cp").textContent=ok?"✅ Copiado":"⚠️ No se pudo copiar";
+    setTimeout(()=>{if($("cp"))$("cp").textContent="📋 Copiar"},1500);
+  };
   if(!$("dlg").open) $("dlg").showModal();
 }
 $("dlg").addEventListener("click",e=>{if(e.target===$("dlg"))$("dlg").close()});
@@ -445,6 +510,21 @@ function luhn(num){
   }
   return suma%10===0;
 }
+// Identifica la marca solo por los rangos de numeración que cada red publica
+// (p. ej. Visa siempre empieza en 4). Es la misma clasificación pública que usa
+// cualquier TPV o pasarela de pago para mostrar el logo de la tarjeta; no identifica
+// al banco ni a ninguna persona, y no sirve para fabricar ni completar ningún número.
+function detectarMarcaPorRango(n){
+  const d3=+n.slice(0,3), d4=+n.slice(0,4);
+  if(n[0]==="4") return "Visa";
+  if(/^5[1-5]/.test(n) || (d4>=2221&&d4<=2720)) return "Mastercard";
+  if(/^3[47]/.test(n)) return "American Express";
+  if(n.startsWith("6011") || /^65/.test(n) || (d3>=644&&d3<=649)) return "Discover";
+  if(/^3(0[0-5]|[68])/.test(n)) return "Diners Club";
+  if(/^35(2[89]|[3-8]\d)/.test(n)) return "JCB";
+  if(/^62/.test(n)) return "UnionPay";
+  return null;
+}
 function vistaLuhn(){
   $("vista").innerHTML=`<div class="card"><h3 style="margin-top:0">Validar con Luhn</h3>
     <p class="mut">Comprueba si un número cumple el dígito verificador (módulo 10). Sirve para detectar errores de tecleo con números de prueba; <b>no</b> confirma que una tarjeta exista ni que tenga fondos.</p>
@@ -456,8 +536,14 @@ function vistaLuhn(){
     if(!/^\d+$/.test(n)){$("lr").innerHTML=`<span class="res-bad">Solo se permiten dígitos, espacios o guiones.</span>`;return}
     if(n.length<12||n.length>19){$("lr").innerHTML=`<span class="res-bad">Longitud inusual (${n.length} dígitos). Las tarjetas suelen tener entre 12 y 19.</span>`;return}
     const ok=luhn(n), b=mapa.get(n.slice(0,8))||mapa.get(n.slice(0,6));
-    $("lr").innerHTML=(ok?`<span class="res-ok">✔ Válido según Luhn.</span>`:`<span class="res-bad">✘ No cumple Luhn (probablemente hay un dígito mal).</span>`)+
-      (b?`<p>BIN <b>${esc(b.bin)}</b> encontrado: ${esc(b.scheme||"")} · ${esc(b.issuer||"")} <button id="vb">Ver ficha</button></p>`:`<p class="mut">El BIN ${esc(n.slice(0,6))} no está en la lista cargada.</p>`);
+    let extra;
+    if(b) extra=`<p>BIN <b>${esc(b.bin)}</b> encontrado en tu lista: ${esc(b.scheme||"")} · ${esc(b.issuer||"")} <button id="vb">Ver ficha</button></p>`;
+    else{
+      const marca=detectarMarcaPorRango(n);
+      extra=marca?`<p class="mut">El BIN ${esc(n.slice(0,6))} no está en tu lista, pero por su rango de numeración pública parece ser <b>${marca}</b>.</p>`
+                 :`<p class="mut">El BIN ${esc(n.slice(0,6))} no está en tu lista y no coincide con ningún rango de marca conocido.</p>`;
+    }
+    $("lr").innerHTML=(ok?`<span class="res-ok">✔ Válido según Luhn.</span>`:`<span class="res-bad">✘ No cumple Luhn (probablemente hay un dígito mal).</span>`)+extra;
     if($("vb")) $("vb").onclick=()=>abrirFicha(b.bin);
   };
 }
@@ -468,6 +554,18 @@ function vistaLuhn(){
 function aCSV(lista){
   const celda=v=>`"${String(v??"").replace(/"/g,'""')}"`;
   return [CAMPOS.join(","),...lista.map(r=>CAMPOS.map(c=>celda(r[c])).join(","))].join("\r\n");
+}
+// Copia texto al portapapeles. Usa la API moderna si está disponible (requiere HTTPS) y,
+// si falla, recurre al método clásico de seleccionar un campo oculto y copiarlo.
+async function copiarTexto(texto){
+  try{ await navigator.clipboard.writeText(texto); return true }catch(e){}
+  try{
+    const ta=document.createElement("textarea");
+    ta.value=texto; ta.style.position="fixed"; ta.style.opacity="0";
+    document.body.appendChild(ta); ta.focus(); ta.select();
+    const ok=document.execCommand("copy"); ta.remove();
+    return ok;
+  }catch(e){ return false }
 }
 function descargar(texto,nombre,tipo){
   const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+texto],{type:tipo+";charset=utf-8"}));
@@ -480,6 +578,19 @@ $("tema").onclick=()=>{
 };
 try{const t=localStorage.getItem("bins_tema");if(t)document.documentElement.dataset.theme=t}catch(e){}
 
+/* ======================================================================
+   11) MODO SIN CONEXIÓN (PWA): permite abrir la página ya instalada o sin
+   internet. Requiere los archivos sw.js y manifest.json junto a index.html,
+   y que la página se visite al menos una vez por https (no funciona con
+   doble clic / file://, ni en localhost sin certificado).
+   ====================================================================== */
+if("serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
+  window.addEventListener("load",()=>{
+    navigator.serviceWorker.register("sw.js").catch(err=>console.warn("No se pudo activar el modo sin conexión:",err));
+  });
+}
+
+restaurarDesdeURL();  // si la URL trae una búsqueda compartida, se aplica antes de cargar los datos
 autocarga();
 </script>
 </body>

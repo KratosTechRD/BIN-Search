@@ -1,0 +1,14 @@
+{
+  "name": "Consulta de BIN",
+  "short_name": "BIN",
+  "description": "Consulta, filtra y guarda información de rangos BIN de tarjetas.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#12151b",
+  "theme_color": "#2f5bea",
+  "lang": "es",
+  "icons": [
+    { "src": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIj4KPHJlY3Qgd2lkdGg9IjUxMiIgaGVpZ2h0PSI1MTIiIHJ4PSI5NiIgZmlsbD0iIzJmNWJlYSIvPgo8cmVjdCB4PSI5NiIgeT0iMTc2IiB3aWR0aD0iMzIwIiBoZWlnaHQ9IjIwMCIgcng9IjI0IiBmaWxsPSIjZmZmZmZmIi8+CjxyZWN0IHg9Ijk2IiB5PSIxNzYiIHdpZHRoPSIzMjAiIGhlaWdodD0iNTYiIGZpbGw9IiMxYjIwMjkiLz4KPHJlY3QgeD0iMTI4IiB5PSIyODgiIHdpZHRoPSIxMjAiIGhlaWdodD0iMjQiIHJ4PSIxMiIgZmlsbD0iIzJmNWJlYSIvPgo8L3N2Zz4=", "sizes": "512x512", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
